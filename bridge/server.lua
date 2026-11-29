@@ -1,4 +1,4 @@
-RSAIDocBridge = {}
+RSNPCEMSBridge = {}
 
 local function bridgeReady()
     return Config.UseExternalBridge == true and GetResourceState('rs_bridge') == 'started'
@@ -156,20 +156,20 @@ local function esxMutate(player, account, amount, reason, debit)
     if type(player[action]) ~= 'function' then return false, 'unavailable' end
     local ok, err = pcall(function()
         if callAccount then
-            player[action](name, amount, reason or 'rs-aidoc')
+            player[action](name, amount, reason or 'rs-npcems')
         else
-            player[action](amount, reason or 'rs-aidoc')
+            player[action](amount, reason or 'rs-npcems')
         end
     end)
     local after = esxBalance(player, account)
     local expected = debit and before - amount or before + amount
     if ok and after ~= nil and after == expected then return true end
-    print(('[rs-aidoc] MONEY MUTATION UNCONFIRMED action=%s account=%s before=%s after=%s amount=%s err=%s')
+    print(('[rs-npcems] MONEY MUTATION UNCONFIRMED action=%s account=%s before=%s after=%s amount=%s err=%s')
         :format(action, name, tostring(before), tostring(after), tostring(amount), tostring(err)))
     return false, 'uncertain'
 end
 
-function RSAIDocBridge.Framework()
+function RSNPCEMSBridge.Framework()
     if bridgeReady() then
         local ok, value = pcall(function()
             return exports.rs_bridge:GetFramework()
@@ -179,7 +179,7 @@ function RSAIDocBridge.Framework()
     return nativeFramework()
 end
 
-function RSAIDocBridge.GetPlayerData(src)
+function RSNPCEMSBridge.GetPlayerData(src)
     if bridgeReady() then
         local ok, value = pcall(function()
             return exports.rs_bridge:GetPlayerData(src)
@@ -201,7 +201,7 @@ function RSAIDocBridge.GetPlayerData(src)
     }
 end
 
-function RSAIDocBridge.GetJob(src)
+function RSNPCEMSBridge.GetJob(src)
     if bridgeReady() then
         local ok, value = pcall(function()
             return exports.rs_bridge:GetJob(src)
@@ -224,10 +224,10 @@ function RSAIDocBridge.GetJob(src)
     }
 end
 
-function RSAIDocBridge.CharacterIdentity(src)
+function RSNPCEMSBridge.CharacterIdentity(src)
     if not GetPlayerName(src) then return end
-    local framework = RSAIDocBridge.Framework()
-    local data = RSAIDocBridge.GetPlayerData(src)
+    local framework = RSNPCEMSBridge.Framework()
+    local data = RSNPCEMSBridge.GetPlayerData(src)
     local id = data and (data.citizenid or data.identifier)
     if type(id) == 'string' and id ~= '' then return framework .. ':' .. id end
     if framework == 'standalone' and GetPlayerName(src) then
@@ -236,7 +236,7 @@ function RSAIDocBridge.CharacterIdentity(src)
     end
 end
 
-function RSAIDocBridge.GetMoney(src, account)
+function RSNPCEMSBridge.GetMoney(src, account)
     if bridgeReady() then
         local ok, value = pcall(function()
             return exports.rs_bridge:GetMoney(src, account)
@@ -268,12 +268,12 @@ local function paymentPlayer(src, expectedIdentity)
     return player, kind, id
 end
 
-function RSAIDocBridge.RemoveMoney(src, account, amount, reason, expectedIdentity)
+function RSNPCEMSBridge.RemoveMoney(src, account, amount, reason, expectedIdentity)
     amount = validAmount(amount)
     if not amount then return false, 'invalid-amount' end
 
     if bridgeReady() then
-        if expectedIdentity and RSAIDocBridge.CharacterIdentity(src) ~= expectedIdentity then return false, 'rejected' end
+        if expectedIdentity and RSNPCEMSBridge.CharacterIdentity(src) ~= expectedIdentity then return false, 'rejected' end
         local ok, value = pcall(function()
             return exports.rs_bridge:RemoveMoney(src, account, amount, reason)
         end)
@@ -287,7 +287,7 @@ function RSAIDocBridge.RemoveMoney(src, account, amount, reason, expectedIdentit
     if nativeFramework() == 'qbox' then
         local ok, value = pcall(function()
             -- Qbox accepts citizen IDs; never resolve a recycled source at mutation time.
-            return exports.qbx_core:RemoveMoney(id, account or 'cash', amount, reason or 'rs-aidoc')
+            return exports.qbx_core:RemoveMoney(id, account or 'cash', amount, reason or 'rs-npcems')
         end)
         if not ok then return false, 'uncertain' end
         return value == true, value == false and 'rejected' or 'uncertain'
@@ -304,12 +304,12 @@ function RSAIDocBridge.RemoveMoney(src, account, amount, reason, expectedIdentit
     return esxMutate(player, account, amount, reason, true)
 end
 
-function RSAIDocBridge.AddMoney(src, account, amount, reason, expectedIdentity)
+function RSNPCEMSBridge.AddMoney(src, account, amount, reason, expectedIdentity)
     amount = validAmount(amount)
     if not amount then return false, 'invalid-amount' end
 
     if bridgeReady() then
-        if expectedIdentity and RSAIDocBridge.CharacterIdentity(src) ~= expectedIdentity then return false, 'rejected' end
+        if expectedIdentity and RSNPCEMSBridge.CharacterIdentity(src) ~= expectedIdentity then return false, 'rejected' end
         local ok, value = pcall(function()
             return exports.rs_bridge:AddMoney(src, account, amount, reason)
         end)
@@ -321,7 +321,7 @@ function RSAIDocBridge.AddMoney(src, account, amount, reason, expectedIdentity)
     if not player then return false, 'unavailable' end
     if nativeFramework() == 'qbox' then
         local ok, value = pcall(function()
-            return exports.qbx_core:AddMoney(id, account or 'cash', amount, reason or 'rs-aidoc')
+            return exports.qbx_core:AddMoney(id, account or 'cash', amount, reason or 'rs-npcems')
         end)
         if not ok then return false, 'uncertain' end
         return value == true, value == false and 'rejected' or 'uncertain'
@@ -339,7 +339,7 @@ function RSAIDocBridge.AddMoney(src, account, amount, reason, expectedIdentity)
 end
 
 
-function RSAIDocBridge.IsPlayerDown(src)
+function RSNPCEMSBridge.IsPlayerDown(src)
     if bridgeReady() then
         local ok, value = pcall(function()
             return exports.rs_bridge:IsPlayerDown(src)
@@ -365,7 +365,7 @@ end
 
 -- This is intentionally different from IsPlayerDown(): a missing or stale
 -- death flag is NOT evidence that the target completed an ambulance revive.
-function RSAIDocBridge.IsPlayerRevived(src)
+function RSNPCEMSBridge.IsPlayerRevived(src)
     src = tonumber(src)
     if not src or not GetPlayerName(src) then return false end
 
@@ -407,7 +407,7 @@ function RSAIDocBridge.IsPlayerRevived(src)
     return true
 end
 
-function RSAIDocBridge.MedicalProvider()
+function RSNPCEMSBridge.MedicalProvider()
     if bridgeReady() then return 'external' end
     if started('qbx_medical') then return 'qbox' end
     if started('hospital') or started('qb-ambulancejob') then return 'qbcore' end
@@ -415,7 +415,7 @@ function RSAIDocBridge.MedicalProvider()
     return 'native'
 end
 
-function RSAIDocBridge.RevivePlayer(src)
+function RSNPCEMSBridge.RevivePlayer(src)
     if bridgeReady() then
         local ok, value = pcall(function()
             return exports.rs_bridge:RevivePlayer(src)
@@ -447,11 +447,11 @@ function RSAIDocBridge.RevivePlayer(src)
     end
 
     -- Last resort: revive on the client with the game's own natives.
-    local ok = pcall(function() TriggerClientEvent('rs-aidoc:client:nativeRevive', src) end)
+    local ok = pcall(function() TriggerClientEvent('rs-npcems:client:nativeRevive', src) end)
     return ok, 'native', not ok
 end
 
-function RSAIDocBridge.Notify(src, message, kind, duration)
+function RSNPCEMSBridge.Notify(src, message, kind, duration)
     if bridgeReady() then
         local ok = pcall(function()
             exports.rs_bridge:Notify(src, message, kind or 'inform', duration or 5000, 'Dr. Graves')

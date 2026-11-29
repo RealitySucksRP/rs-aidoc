@@ -1,10 +1,10 @@
 fx_version 'cerulean'
 game 'gta5'
 
-name 'rs-aidoc'
+name 'rs-npcems'
 author 'RealitySucksRP'
-description 'RS AI Doc - Dr. Graves autonomous infected trauma responder'
-version '0.1.14'
+description 'RS NPC EMS - Dr. Graves autonomous infected trauma responder'
+version '0.1.16'
 
 lua54 'yes'
 

@@ -1,7 +1,7 @@
 {
-  "resource": "rs-aidoc",
-  "manifestVersion": "0.1.14",
-  "asset": "rs-aidoc.zip",
-  "sha256": "9e8c32df241a9eef244c53628b5e41142d87dc5d08fde979142a04fbb86a69bf",
-  "files": 143
+  "resource": "rs-npcems",
+  "manifestVersion": "0.1.16",
+  "asset": "rs-npcems.zip",
+  "sha256": "7ab00db99ac304a00fb58130f2c762883d88c04fb91e6a707fdf1ebb6be19103",
+  "files": 141
 }

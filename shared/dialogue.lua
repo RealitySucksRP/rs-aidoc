@@ -1,8 +1,8 @@
--- Dialogue is explicitly branched by AI Doc persona.
+-- Dialogue is explicitly branched by Dr. Graves voice persona.
 -- One persona is selected when /medic starts and remains locked for the entire rescue.
 -- Every persona has at least one clip in every category; runtime never crosses personas.
 
-RSAIDocPersonas = {
+RSNPCEMSPersonas = {
     [1] = { key = 'graves_01' },
     [2] = { key = 'graves_02' },
     [3] = { key = 'graves_03' },
@@ -13,7 +13,7 @@ RSAIDocPersonas = {
     [8] = { key = 'graves_08' },
 }
 
-RSAIDocDialogue = {
+RSNPCEMSDialogue = {
     dispatch = {
         { id = 'dispatch_01', file = 'dispatch_01.ogg', persona = 1, subtitle = 'Distress signal received. Pulse questionable... appetite manageable. Graves responding.' },
         { id = 'dispatch_02', file = 'dispatch_02.ogg', persona = 2, subtitle = 'Medical emergency acknowledged. Please remain mostly intact until arrival.' },

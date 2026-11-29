@@ -1,4 +1,4 @@
-RSAIDocBridge = {}
+RSNPCEMSBridge = {}
 
 -- ------------------------------------------------------------ native fallback
 --
@@ -70,7 +70,7 @@ local function nativePlayerData()
     return nil
 end
 
-function RSAIDocBridge.Framework()
+function RSNPCEMSBridge.Framework()
     if Config.UseExternalBridge == true and started('rs_bridge') then
         local ok, value = pcall(function()
             return exports.rs_bridge:GetFramework()
@@ -80,7 +80,7 @@ function RSAIDocBridge.Framework()
     return nativeFramework()
 end
 
-function RSAIDocBridge.GetPlayerData()
+function RSNPCEMSBridge.GetPlayerData()
     if Config.UseExternalBridge == true and started('rs_bridge') then
         local ok, value = pcall(function()
             return exports.rs_bridge:GetPlayerData()
@@ -91,7 +91,7 @@ function RSAIDocBridge.GetPlayerData()
 end
 
 
-function RSAIDocBridge.IsPlayerDown()
+function RSNPCEMSBridge.IsPlayerDown()
     if Config.UseExternalBridge == true and started('rs_bridge') then
         local ok, value = pcall(function()
             return exports.rs_bridge:IsPlayerDown()
@@ -128,19 +128,19 @@ local function bridgeNumber(name)
     return tonumber(value)
 end
 
-function RSAIDocBridge.GetDeathTime()
+function RSNPCEMSBridge.GetDeathTime()
     return bridgeNumber('GetDeathTime')
 end
 
-function RSAIDocBridge.GetLaststandTime()
+function RSNPCEMSBridge.GetLaststandTime()
     return bridgeNumber('GetLaststandTime')
 end
 
-function RSAIDocBridge.GetRespawnHoldTime()
+function RSNPCEMSBridge.GetRespawnHoldTime()
     return bridgeNumber('GetRespawnHoldTime')
 end
 
-function RSAIDocBridge.Notify(message, kind, duration)
+function RSNPCEMSBridge.Notify(message, kind, duration)
     if Config.UseExternalBridge == true and GetResourceState('rs_bridge') == 'started' then
         local ok = pcall(function()
             exports.rs_bridge:Notify(message, kind or 'inform', duration or 5000, 'Dr. Graves')
@@ -152,14 +152,14 @@ end
 
 local progressRun
 
-function RSAIDocBridge.CancelProgress()
+function RSNPCEMSBridge.CancelProgress()
     local run = progressRun
     if not run then return end
     progressRun = nil
     if run.provider == 'progressbar' and not run.finished then pcall(function() exports.progressbar:Cancel(true) end) end
 end
 
-function RSAIDocBridge.Progress(data)
+function RSNPCEMSBridge.Progress(data)
     if progressRun then return false end
     local run = { started = GetGameTimer(), duration = math.max(1, tonumber(data.duration) or 1000) }
     progressRun = run
@@ -172,7 +172,7 @@ function RSAIDocBridge.Progress(data)
         run.provider = 'progressbar'
         local ok, accepted = pcall(function()
             return exports.progressbar:Progress({
-                name = 'rs_aidoc_treatment', label = data.label, duration = run.duration,
+                name = 'rs_npcems_treatment', label = data.label, duration = run.duration,
                 useWhileDead = data.useWhileDead == true, canCancel = false,
                 controlDisables = { disableMovement = data.disableMove == true,
                     disableCarMovement = data.disableMove == true,
@@ -186,7 +186,7 @@ function RSAIDocBridge.Progress(data)
     end
     -- A local HUD covers missing or busy progress providers.
     while progressRun == run and GetGameTimer() - run.started < run.duration do
-        if data.valid and not data.valid() then RSAIDocBridge.CancelProgress(); return false end
+        if data.valid and not data.valid() then RSNPCEMSBridge.CancelProgress(); return false end
         if run.finished and run.cancelled then progressRun = nil; return false end
         if not run.provider then
             local fraction = math.min(1.0, (GetGameTimer() - run.started) / run.duration)
@@ -211,7 +211,7 @@ function RSAIDocBridge.Progress(data)
     if progressRun ~= run then return false end
     local callbackDeadline = GetGameTimer() + 2000
     while run.provider and not run.finished and progressRun == run and GetGameTimer() < callbackDeadline do
-        if data.valid and not data.valid() then RSAIDocBridge.CancelProgress(); return false end
+        if data.valid and not data.valid() then RSNPCEMSBridge.CancelProgress(); return false end
         Wait(50)
     end
     if progressRun ~= run then return false end
@@ -224,10 +224,10 @@ function RSAIDocBridge.Progress(data)
 end
 
 -- Last-resort revive, fired by the server only when no ambulance script was
--- detected (see RSAIDocBridge.RevivePlayer). A server running qbx_medical,
+-- detected (see RSNPCEMSBridge.RevivePlayer). A server running qbx_medical,
 -- qb-ambulancejob or esx_ambulancejob never reaches this -- letting their own
 -- revive run keeps their death state in sync, which this cannot do.
-RegisterNetEvent('rs-aidoc:client:nativeRevive', function()
+RegisterNetEvent('rs-npcems:client:nativeRevive', function()
     -- Never accept same-context calls to a server-owned revive event.
     if source ~= 65535 then return end
     local ped = PlayerPedId()

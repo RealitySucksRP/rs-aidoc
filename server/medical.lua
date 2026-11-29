@@ -1,47 +1,47 @@
-RSAIDocMedical = {}
+RSNPCEMSMedical = {}
 local pending = {}
 
-function RSAIDocMedical.Cancel(src, token)
+function RSNPCEMSMedical.Cancel(src, token)
     local request = pending[src]
     if request and request.token == token then
         pending[src] = nil
-        TriggerClientEvent('rs-aidoc:client:stopReviveObservation', src, token)
+        TriggerClientEvent('rs-npcems:client:stopReviveObservation', src, token)
     end
 end
 
-RegisterNetEvent('rs-aidoc:server:reviveObserved', function(token, nonce)
+RegisterNetEvent('rs-npcems:server:reviveObserved', function(token, nonce)
     local src = source
     local request = pending[src]
     if not request or request.mode ~= 'revive' or request.token ~= token or request.nonce ~= nonce or not request.dispatched
-        or not request.valid() or RSAIDocBridge.CharacterIdentity(src) ~= request.identity then return end
-    if RSAIDocBridge.IsPlayerRevived(src) then request.observed = true end
+        or not request.valid() or RSNPCEMSBridge.CharacterIdentity(src) ~= request.identity then return end
+    if RSNPCEMSBridge.IsPlayerRevived(src) then request.observed = true end
 end)
 
-function RSAIDocMedical.Revive(src, session, valid)
+function RSNPCEMSMedical.Revive(src, session, valid)
     if not valid() then return false, 'patient-changed', false end
     local request = {
         token = session.token, identity = session.identity, valid = valid, mode = 'revive',
         nonce = ('%08x%08x'):format(math.random(0, 0x7fffffff), math.random(0, 0x7fffffff))
     }
     pending[src] = request
-    local selected = RSAIDocBridge.MedicalProvider()
-    if not valid() then RSAIDocMedical.Cancel(src, session.token); return false, 'patient-changed', false end
-    TriggerClientEvent('rs-aidoc:client:observeRevive', src, request.token, request.nonce, selected)
-    local accepted, provider, uncertain = RSAIDocBridge.RevivePlayer(src)
+    local selected = RSNPCEMSBridge.MedicalProvider()
+    if not valid() then RSNPCEMSMedical.Cancel(src, session.token); return false, 'patient-changed', false end
+    TriggerClientEvent('rs-npcems:client:observeRevive', src, request.token, request.nonce, selected)
+    local accepted, provider, uncertain = RSNPCEMSBridge.RevivePlayer(src)
     request.dispatched = accepted or uncertain == true
     if not accepted then
-        RSAIDocMedical.Cancel(src, session.token)
+        RSNPCEMSMedical.Cancel(src, session.token)
         return false, provider or 'medical-provider-failed', request.dispatched
     end
     local deadline = GetGameTimer() + 8000
     while pending[src] == request and valid() and GetGameTimer() < deadline do
         Wait(250)
-        if request.observed and valid() and RSAIDocBridge.IsPlayerRevived(src) then
-            RSAIDocMedical.Cancel(src, session.token)
+        if request.observed and valid() and RSNPCEMSBridge.IsPlayerRevived(src) then
+            RSNPCEMSMedical.Cancel(src, session.token)
             return true, provider, true
         end
     end
-    RSAIDocMedical.Cancel(src, session.token)
+    RSNPCEMSMedical.Cancel(src, session.token)
     return false, (provider or 'medical') .. '-unconfirmed', true
 end
 
@@ -60,7 +60,7 @@ local function maxHealth(ped)
     return nil -- unknown maximum is not evidence of injury or recovery
 end
 
-function RSAIDocMedical.IsInjured(src)
+function RSNPCEMSMedical.IsInjured(src)
     local ped = GetPlayerPed(src)
     if ped == 0 or not DoesEntityExist(ped) then return false end
     local hp = GetEntityHealth(ped)
@@ -77,7 +77,7 @@ function RSAIDocMedical.IsInjured(src)
 end
 
 local function livingHealed(src, provider)
-    if RSAIDocBridge.IsPlayerDown(src) then return false end
+    if RSNPCEMSBridge.IsPlayerDown(src) then return false end
     local state = Player(src) and Player(src).state
     if state and (state.isDead == true or state.dead == true or state.laststand == true) then return false end
     local ped = GetPlayerPed(src)
@@ -93,16 +93,16 @@ local function livingHealed(src, provider)
     return true
 end
 
-RegisterNetEvent('rs-aidoc:server:healObserved', function(token, nonce)
+RegisterNetEvent('rs-npcems:server:healObserved', function(token, nonce)
     local src = source
     local request = pending[src]
     if not request or request.mode ~= 'heal' or request.token ~= token or request.nonce ~= nonce
         or not request.dispatched or not request.valid()
-        or RSAIDocBridge.CharacterIdentity(src) ~= request.identity then return end
+        or RSNPCEMSBridge.CharacterIdentity(src) ~= request.identity then return end
     if livingHealed(src, request.provider) then request.observed = true end
 end)
 
-function RSAIDocMedical.Heal(src, session, valid)
+function RSNPCEMSMedical.Heal(src, session, valid)
     if not valid() then return false, 'patient-changed', false end
     local ped = GetPlayerPed(src)
     if ped == 0 or not DoesEntityExist(ped) then return false, 'no-patient-ped', false end
@@ -110,35 +110,35 @@ function RSAIDocMedical.Heal(src, session, valid)
     local request = { token = session.token, identity = session.identity, valid = valid, mode = 'heal',
         provider = provider, nonce = ('%08x%08x'):format(math.random(0, 0x7fffffff), math.random(0, 0x7fffffff)) }
     pending[src] = request
-    TriggerClientEvent('rs-aidoc:client:observeHeal', src, request.token, request.nonce, provider)
+    TriggerClientEvent('rs-npcems:client:observeHeal', src, request.token, request.nonce, provider)
     if provider == 'qbox-heal' then
         local ok, result = pcall(function() return exports.qbx_medical:Heal(src) end)
         request.dispatched = ok and result ~= false or not ok
         if not ok or result == false then
-            RSAIDocMedical.Cancel(src, session.token)
+            RSNPCEMSMedical.Cancel(src, session.token)
             return false, 'qbox-heal-failed', request.dispatched
         end
     end
     if not valid() then
-        RSAIDocMedical.Cancel(src, session.token)
+        RSNPCEMSMedical.Cancel(src, session.token)
         return false, 'patient-changed-after-heal-dispatch', request.dispatched == true
     end
     -- This installed Qbox Heal resets wounds/bleeding but not native HP.
     -- Complement it with authenticated HP restoration, never resurrection.
-    local ok = pcall(function() TriggerClientEvent('rs-aidoc:client:healLiving', src, session.token) end)
+    local ok = pcall(function() TriggerClientEvent('rs-npcems:client:healLiving', src, session.token) end)
     request.dispatched = true
     if not ok then
-        RSAIDocMedical.Cancel(src, session.token)
+        RSNPCEMSMedical.Cancel(src, session.token)
         return false, provider .. '-dispatch-error', true
     end
     local deadline = GetGameTimer() + 8000
     while pending[src] == request and valid() and GetGameTimer() < deadline do
         Wait(250)
         if request.observed and valid() and livingHealed(src, provider) then
-            RSAIDocMedical.Cancel(src, session.token)
+            RSNPCEMSMedical.Cancel(src, session.token)
             return true, provider, true
         end
     end
-    RSAIDocMedical.Cancel(src, session.token)
+    RSNPCEMSMedical.Cancel(src, session.token)
     return false, provider .. '-unconfirmed', true
 end

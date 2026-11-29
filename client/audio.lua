@@ -1,11 +1,11 @@
-RSAIDocAudio = {}
+RSNPCEMSAudio = {}
 
 local lastByCategory = {}
 local sessionPersona = nil
 local poolCache = {}
 
 local function categoryPool(category, persona)
-    local categoryData = RSAIDocDialogue and RSAIDocDialogue[category]
+    local categoryData = RSNPCEMSDialogue and RSNPCEMSDialogue[category]
     if not categoryData or #categoryData == 0 then return nil end
 
     local key = ('%s:%d'):format(category, persona)
@@ -24,7 +24,7 @@ end
 
 local function configuredPersona()
     local setting = Config.Audio and Config.Audio.Persona
-    local maxPersona = #(RSAIDocPersonas or {})
+    local maxPersona = #(RSNPCEMSPersonas or {})
 
     if maxPersona < 1 then return nil end
     if setting == 'random' or setting == nil then
@@ -39,20 +39,20 @@ local function configuredPersona()
     return 1
 end
 
---- Lock exactly one AI Doc persona for the complete rescue.
+--- Lock exactly one Dr. Graves voice persona for the complete rescue.
 --- Every later Play() call is restricted to that same persona.
-function RSAIDocAudio.BeginSession()
+function RSNPCEMSAudio.BeginSession()
     sessionPersona = configuredPersona()
     lastByCategory = {}
     return sessionPersona
 end
 
-function RSAIDocAudio.EndSession()
+function RSNPCEMSAudio.EndSession()
     sessionPersona = nil
     lastByCategory = {}
 end
 
-function RSAIDocAudio.GetSessionPersona()
+function RSNPCEMSAudio.GetSessionPersona()
     return sessionPersona
 end
 
@@ -69,7 +69,7 @@ local function pick(category)
     -- fall back ONLY to this same persona's generic medical line.
     if not pool or #pool == 0 then
         if Config.Debug then
-            print(('[rs-aidoc] persona %s has no %s audio; using same-persona generic fallback')
+            print(('[rs-npcems] persona %s has no %s audio; using same-persona generic fallback')
                 :format(tostring(sessionPersona), tostring(category)))
         end
         pool = categoryPool('generic', sessionPersona)
@@ -77,7 +77,7 @@ local function pick(category)
 
     if not pool or #pool == 0 then
         if Config.Debug then
-            print(('[rs-aidoc] persona %s has no usable audio for %s')
+            print(('[rs-npcems] persona %s has no usable audio for %s')
                 :format(tostring(sessionPersona), tostring(category)))
         end
         return nil
@@ -138,7 +138,7 @@ local function stopTalking()
     end
 end
 
-function RSAIDocAudio.SetSpeaker(ped)
+function RSNPCEMSAudio.SetSpeaker(ped)
     stopTalking()
     speaker = ped and DoesEntityExist(ped) and ped or nil
     if speaker and Config.Audio and Config.Audio.LipMovement then
@@ -148,7 +148,7 @@ function RSAIDocAudio.SetSpeaker(ped)
     end
 end
 
-function RSAIDocAudio.Diagnostics()
+function RSNPCEMSAudio.Diagnostics()
     local exists = speaker and DoesEntityExist(speaker)
     return { model = exists and GetEntityModel(speaker) or nil,
         jawBone = exists and GetPedBoneIndex(speaker, 46240) or -1,
@@ -208,7 +208,7 @@ RegisterNUICallback('audioStarted', function(data, cb)
             if stillSpeaking() then
                 faceError = 'facial_dict_unavailable'
                 if Config.Debug then
-                    print('[rs-aidoc] lip animation skipped: facial dictionaries unavailable')
+                    print('[rs-npcems] lip animation skipped: facial dictionaries unavailable')
                 end
             end
             return
@@ -221,7 +221,7 @@ RegisterNUICallback('audioStarted', function(data, cb)
                 faceApplied = true
                 faceMethod = method
                 if first and Config.Debug then
-                    print(('[rs-aidoc] mouth animation requested: %s / %s (method=%s)')
+                    print(('[rs-npcems] mouth animation requested: %s / %s (method=%s)')
                         :format(dict, clip, method))
                 end
             elseif first then
@@ -233,7 +233,7 @@ RegisterNUICallback('audioStarted', function(data, cb)
             end
             first = false
             -- The talking facial clip is separate from the full-body animation
-            -- and is renewed periodically during lengthy ElevenLabs dialogue.
+            -- and is renewed periodically during lengthy prerecorded dialogue.
             local wake = GetGameTimer() + refresh
             while stillSpeaking() and GetGameTimer() < wake do Wait(100) end
         end
@@ -253,13 +253,13 @@ RegisterNUICallback('audioEnded', function(data, cb)
         finishedToken = playToken
         stopTalking()
         if Config.Debug then
-            print(('[rs-aidoc] clip=%d finished reason=%s'):format(playToken, tostring(data.reason)))
+            print(('[rs-npcems] clip=%d finished reason=%s'):format(playToken, tostring(data.reason)))
         end
     end
     cb({ ok = true })
 end)
 
-function RSAIDocAudio.Play(category)
+function RSNPCEMSAudio.Play(category)
     if not Config.Audio.Enabled then return end
 
     local clip = pick(category)
@@ -286,7 +286,7 @@ end
 --- treatment sequence with the doctor stood still.
 --- @param timeoutMs number|nil defaults to Config.Audio.MaxClipMs
 --- @return number elapsed milliseconds actually waited
-function RSAIDocAudio.WaitForFinish(timeoutMs)
+function RSNPCEMSAudio.WaitForFinish(timeoutMs)
     if not Config.Audio.Enabled then return 0 end
 
     local budget = tonumber(timeoutMs) or tonumber(Config.Audio and Config.Audio.MaxClipMs) or 15000
@@ -305,17 +305,17 @@ function RSAIDocAudio.WaitForFinish(timeoutMs)
     end
     local elapsed = GetGameTimer() - started
     if not completed and Config.Debug then
-        print(('[rs-aidoc] clip=%d timed out/superseded after %dms'):format(target, elapsed))
+        print(('[rs-npcems] clip=%d timed out/superseded after %dms'):format(target, elapsed))
     end
     return elapsed, completed
 end
 
 --- True while a line is still speaking.
-function RSAIDocAudio.IsPlaying()
+function RSNPCEMSAudio.IsPlaying()
     return finishedToken < playToken
 end
 
-function RSAIDocAudio.Stop()
+function RSNPCEMSAudio.Stop()
     -- Stop is a terminal event for the current token, NOT a new voice line.
     finishedToken = playToken
     stopTalking()

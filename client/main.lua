@@ -39,12 +39,12 @@ local function requestAnim(dict, timeoutMs, valid)
 end
 
 local function localDead()
-    if RSAIDocBridge.IsPlayerDown() then return true end
+    if RSNPCEMSBridge.IsPlayerDown() then return true end
 
     local ped = PlayerPedId()
     if IsEntityDead(ped) or GetEntityHealth(ped) <= 0 then return true end
 
-    local data = RSAIDocBridge.GetPlayerData()
+    local data = RSNPCEMSBridge.GetPlayerData()
     if not data then return false end
 
     local metadata = data.metadata
@@ -126,11 +126,11 @@ local function cleanup(immediate)
     pendingToken, spawnResult, relocationResult, relocationVehicleKept = nil, nil, nil, nil
     requesting = false
     requestGeneration = requestGeneration + 1
-    RSAIDocMedical.Clear()
-    RSAIDocBridge.CancelProgress()
-    RSAIDocAudio.Stop()
-    RSAIDocAudio.EndSession()
-    RSAIDocAudio.SetSpeaker(nil)
+    RSNPCEMSMedical.Clear()
+    RSNPCEMSBridge.CancelProgress()
+    RSNPCEMSAudio.Stop()
+    RSNPCEMSAudio.EndSession()
+    RSNPCEMSAudio.SetSpeaker(nil)
     if previous then
         if previous.ped and DoesEntityExist(previous.ped) then FreezeEntityPosition(previous.ped, false) end
         if previous.blip and DoesBlipExist(previous.blip) then RemoveBlip(previous.blip) end
@@ -138,7 +138,7 @@ local function cleanup(immediate)
         -- only be deleted by the client that owns them. A bare DeleteEntity
         -- no-ops without ownership and leaks the pair on every single call.
         RSBridge.DeleteEntitiesSafe({ previous.ped, previous.vehicle }, immediate and 0 or nil)
-        if not immediate then TriggerServerEvent('rs-aidoc:server:responderDeparted', previous.token) end
+        if not immediate then TriggerServerEvent('rs-npcems:server:responderDeparted', previous.token) end
     end
 end
 
@@ -274,7 +274,7 @@ local function relocateDoctorToPatient(reason)
     local destination = findNearbyPatientPosition(player)
     local patient = GetEntityCoords(player)
     relocationResult, relocationVehicleKept = nil, nil
-    TriggerServerEvent('rs-aidoc:server:requestRelocation', token, reason,
+    TriggerServerEvent('rs-npcems:server:requestRelocation', token, reason,
         { x = destination.x, y = destination.y, z = destination.z + 0.05 })
     local authorizationDeadline = GetGameTimer() + 5000
     while rescueActive(token) and relocationResult == nil and GetGameTimer() < authorizationDeadline do Wait(50) end
@@ -303,10 +303,10 @@ local function relocateDoctorToPatient(reason)
     active.relocating = false
 
     if Config.Debug then
-        print(('[rs-aidoc] relocated existing doctor near patient reason=%s token=%s')
+        print(('[rs-npcems] relocated existing doctor near patient reason=%s token=%s')
             :format(tostring(reason), tostring(token)))
     end
-    RSAIDocBridge.Notify('Dr. Graves could not reach the scene and appeared nearby.', 'inform', 5000)
+    RSNPCEMSBridge.Notify('Dr. Graves could not reach the scene and appeared nearby.', 'inform', 5000)
     return true
 end
 
@@ -314,18 +314,18 @@ local function sceneFailure(token, reason)
     if not rescueActive(token) then return end
     if active.stage == 'awaiting_medical_confirmation' then
         active.sceneFailure = reason
-        print('[rs-aidoc] scene interrupted after medical dispatch: ' .. reason)
+        print('[rs-npcems] scene interrupted after medical dispatch: ' .. reason)
         return
     end
     local doc = active.ped
     active.denied, active.sceneFailure = true, reason
     active.animDict, active.animClip, active.animTransition = nil, nil, false
     if doc and DoesEntityExist(doc) then FreezeEntityPosition(doc, false) end
-    RSAIDocBridge.CancelProgress()
-    print(('[rs-aidoc] SCENE FAILED stage=%s reason=%s'):format(tostring(active.stage), reason))
-    TriggerServerEvent('rs-aidoc:server:cancelDispatch', token, 'scene_failed:' .. reason)
-    RSAIDocAudio.Stop()
-    RSAIDocAudio.Play('departure')
+    RSNPCEMSBridge.CancelProgress()
+    print(('[rs-npcems] SCENE FAILED stage=%s reason=%s'):format(tostring(active.stage), reason))
+    TriggerServerEvent('rs-npcems:server:cancelDispatch', token, 'scene_failed:' .. reason)
+    RSNPCEMSAudio.Stop()
+    RSNPCEMSAudio.Play('departure')
     CreateThread(function()
         if active and active.token == token then departAfterTreatment(token) end
     end)
@@ -349,11 +349,11 @@ local function playDoctorAnim(token, primaryDict, primaryClip, fallbackDict, fal
     context.animEpoch = (context.animEpoch or 0) + 1
     local epoch = context.animEpoch
     -- Request control opportunistically but do not require it before attempting
-    -- TaskPlayAnim. The expected bone index is optional here.
+    -- TaskPlayAnim.
     local control = RSBridge.RequestEntityControl(doc, 450)
     if not rescueActive(token) or active ~= context then return false end
     if Config.Debug and not control then
-        print('[rs-aidoc] treatment ped ownership pending; trying animation anyway')
+        print('[rs-npcems] treatment ped ownership pending; trying animation anyway')
     end
     local seen = {}
     local lastSubmittedDict, lastSubmittedClip
@@ -379,13 +379,13 @@ local function playDoctorAnim(token, primaryDict, primaryClip, fallbackDict, fal
                         context.animSettledAt, context.animRetries = GetGameTimer(), 0
                         context.animTransition = false
                         if Config.Debug then
-                            print(('[rs-aidoc] treatment animation %s (%s/%s)'):format(tostring(context.stage), dict, clip))
+                            print(('[rs-npcems] treatment animation %s (%s/%s)'):format(tostring(context.stage), dict, clip))
                         end
                         return true
                     end
                 until GetGameTimer() >= deadline
             end
-            print(('[rs-aidoc] treatment clip did not start: %s / %s; trying fallback'):format(dict, clip))
+            print(('[rs-npcems] treatment clip did not start: %s / %s; trying fallback'):format(dict, clip))
         end
     end
     if active == context then
@@ -397,7 +397,7 @@ local function playDoctorAnim(token, primaryDict, primaryClip, fallbackDict, fal
             context.animDict, context.animClip = lastSubmittedDict, lastSubmittedClip
             context.animSettledAt, context.animRetries = GetGameTimer(), 0
             context.animPlaying = false
-            print(('[rs-aidoc] animation submitted but not confirmed yet: %s / %s'):format(
+            print(('[rs-npcems] animation submitted but not confirmed yet: %s / %s'):format(
                 lastSubmittedDict, lastSubmittedClip))
             return true
         end
@@ -464,12 +464,12 @@ local function monitorDoctorScene(token)
                             TaskPlayAnim(doc, dict, clip, 4.0, -4.0, -1, 1, 0.0, false, false, false)
                             lastAttempt, lostAt = GetGameTimer(), nil
                             if Config.Debug then
-                                print(('[rs-aidoc] resumed %s animation (attempt %d)'):format(
+                                print(('[rs-npcems] resumed %s animation (attempt %d)'):format(
                                     tostring(context.stage), context.animRetries))
                             end
                         elseif not context.animationWarned then
                             context.animationWarned = true
-                            print('[rs-aidoc] animation interrupted repeatedly; medical treatment continues')
+                            print('[rs-npcems] animation interrupted repeatedly; medical treatment continues')
                         end
                     end
                 end
@@ -485,7 +485,7 @@ local function startProcedure(token, trauma, mode)
     if not rescueActive(token) then return end
     local doc, patient = active.ped, PlayerPedId()
     if not DoesEntityExist(doc) or not DoesEntityExist(patient) then
-        TriggerServerEvent('rs-aidoc:server:cancelDispatch', token, 'doctor_or_patient_missing')
+        TriggerServerEvent('rs-npcems:server:cancelDispatch', token, 'doctor_or_patient_missing')
         cleanup()
         return
     end
@@ -512,11 +512,11 @@ local function startProcedure(token, trauma, mode)
     end
     if not rescueActive(token) then return end
     monitorDoctorScene(token)
-    RSAIDocAudio.WaitForFinish()
+    RSNPCEMSAudio.WaitForFinish()
     if not rescueActive(token) then return end
-    RSAIDocAudio.Play(trauma)
+    RSNPCEMSAudio.Play(trauma)
     local timeStarted = GetGameTimer()
-    local spoken = RSAIDocAudio.WaitForFinish()
+    local spoken = RSNPCEMSAudio.WaitForFinish()
     if not rescueActive(token) then return end
     local minimumExamine = math.max(1000, tonumber(Config.Treatment.ExamineMs) or 3500)
     local elapsed = GetGameTimer() - timeStarted
@@ -538,8 +538,8 @@ local function startProcedure(token, trauma, mode)
         Wait(900)
         while talking and rescueActive(token) do
             voiceBusy = true
-            RSAIDocAudio.Play(mode == 'revive' and 'cpr' or 'generic')
-            RSAIDocAudio.WaitForFinish()
+            RSNPCEMSAudio.Play(mode == 'revive' and 'cpr' or 'generic')
+            RSNPCEMSAudio.WaitForFinish()
             voiceBusy = false
             if not talking then break end
             local pause = math.random(Config.Treatment.CPRDialogueMinMs, Config.Treatment.CPRDialogueMaxMs)
@@ -552,7 +552,7 @@ local function startProcedure(token, trauma, mode)
     end)
 
     local treatmentStart = GetGameTimer()
-    local completed = RSAIDocBridge.Progress({
+    local completed = RSNPCEMSBridge.Progress({
         label = mode == 'revive' and ('Dr. Graves is treating %s trauma...'):format(trauma)
             or 'Dr. Graves is treating your injuries...',
         duration = Config.Treatment.ReviveMs,
@@ -564,7 +564,7 @@ local function startProcedure(token, trauma, mode)
     })
     local minimum = math.max(1000, tonumber(Config.Treatment.ReviveMs) or 20000)
     -- Progress providers may return instantly; and animation tasks can be
-    -- interrupted by OneSync or nearby AI. Maintain CPR for the entire period.
+    -- interrupted by OneSync or nearby ambient NPCs. Maintain CPR for the entire period.
     while completed and rescueActive(token) and GetGameTimer() - treatmentStart < minimum do
         Wait(350)
     end
@@ -572,9 +572,9 @@ local function startProcedure(token, trauma, mode)
     while voiceBusy and rescueActive(token) do Wait(50) end
     if not rescueActive(token) then return end
     if not completed then
-        TriggerServerEvent('rs-aidoc:server:cancelDispatch', token, 'treatment_cancelled')
-        RSAIDocAudio.Stop()
-        RSAIDocAudio.Play('departure')
+        TriggerServerEvent('rs-npcems:server:cancelDispatch', token, 'treatment_cancelled')
+        RSNPCEMSAudio.Stop()
+        RSNPCEMSAudio.Play('departure')
         CreateThread(function() departAfterTreatment(token) end)
         return
     end
@@ -585,7 +585,7 @@ local function startProcedure(token, trauma, mode)
     active.stage = 'awaiting_medical_confirmation'
     -- Do NOT ClearPedTasks here. That used to stop CPR BEFORE the server had
     -- confirmed the revive. The doctor stands up after the result arrives.
-    TriggerServerEvent('rs-aidoc:server:completeTreatment', token)
+    TriggerServerEvent('rs-npcems:server:completeTreatment', token)
 end
 
 local function requestTreatment(token)
@@ -610,23 +610,23 @@ local function requestTreatment(token)
                 doctor = { x = observedDoctor.x, y = observedDoctor.y, z = observedDoctor.z },
                 patient = { x = observedPatient.x, y = observedPatient.y, z = observedPatient.z },
             } or nil
-            TriggerServerEvent('rs-aidoc:server:beginTreatment', token, active.trauma, observation)
+            TriggerServerEvent('rs-npcems:server:beginTreatment', token, active.trauma, observation)
             Wait(250)
         end
         if rescueActive(token) and not active.procedureStarted then
             local gate = active.treatmentGate or 'no_server_authorization'
-            print(('[rs-aidoc] treatment authorization timed out | gate=%s | patientDown=%s | doctorExists=%s')
+            print(('[rs-npcems] treatment authorization timed out | gate=%s | patientDown=%s | doctorExists=%s')
                 :format(gate, tostring(localDead()), tostring(DoesEntityExist(doctor))))
-            TriggerServerEvent('rs-aidoc:server:cancelDispatch', token, 'treatment_authorization_timeout:' .. gate)
-            RSAIDocBridge.Notify('Dr. Graves could not start treatment (' .. gate .. '). Check F8 and server logs.', 'error')
+            TriggerServerEvent('rs-npcems:server:cancelDispatch', token, 'treatment_authorization_timeout:' .. gate)
+            RSNPCEMSBridge.Notify('Dr. Graves could not start treatment (' .. gate .. '). Check F8 and server logs.', 'error')
             -- Do not instantly erase an existing actor; let the regular
             -- denial handler play the departure, or use a local bounded fallback.
             local waitUntil = GetGameTimer() + 2500
             while rescueActive(token) and GetGameTimer() < waitUntil do Wait(50) end
             if rescueActive(token) then
                 active.denied = true
-                RSAIDocAudio.Stop()
-                RSAIDocAudio.Play('departure')
+                RSNPCEMSAudio.Stop()
+                RSNPCEMSAudio.Play('departure')
                 departAfterTreatment(token)
             end
         end
@@ -650,9 +650,9 @@ local function doctorOnFoot()
     if HasAnimSetLoaded(anim) then SetPedMovementClipset(doc, anim, 0.5) end
 
     -- Dispatch may still be speaking when the ambulance reaches the scene.
-    RSAIDocAudio.WaitForFinish()
+    RSNPCEMSAudio.WaitForFinish()
     if not rescueActive(token) then return end
-    RSAIDocAudio.Play('arrival')
+    RSNPCEMSAudio.Play('arrival')
     -- Fallback keeps an upgraded install working if config.lua was carried over.
     local deadline = GetGameTimer() + (Config.Dispatch.ApproachTimeoutSeconds or 60) * 1000
     while rescueActive(token) and DoesEntityExist(doc) do
@@ -693,8 +693,8 @@ local function doctorOnFoot()
 
                 if not rescueActive(token) then return end
 
-                TriggerServerEvent('rs-aidoc:server:cancelDispatch', active.token, 'approach_timeout')
-                RSAIDocBridge.Notify('Dr. Graves lost your trail and shuffled off.', 'error')
+                TriggerServerEvent('rs-npcems:server:cancelDispatch', active.token, 'approach_timeout')
+                RSNPCEMSBridge.Notify('Dr. Graves lost your trail and shuffled off.', 'error')
                 cleanup()
                 return
             end
@@ -736,28 +736,28 @@ local function spawnResponder(payload)
     local pedHash = requestModel(Config.Dispatch.PedModel)
     if pendingToken ~= payload.token or requestGeneration ~= generation then return end
     if not vehHash or not pedHash then
-        TriggerServerEvent('rs-aidoc:server:cancelDispatch', payload.token, 'invalid_model')
-        RSAIDocBridge.Notify('Dr. Graves could not materialize. Check responder models.', 'error')
+        TriggerServerEvent('rs-npcems:server:cancelDispatch', payload.token, 'invalid_model')
+        RSNPCEMSBridge.Notify('Dr. Graves could not materialize. Check responder models.', 'error')
         cleanup()
         return
     end
 
     local spawn, heading = findSpawn(loc)
     if not spawn then
-        TriggerServerEvent('rs-aidoc:server:cancelDispatch', payload.token, 'no_vehicle_spawn_node')
-        RSAIDocBridge.Notify('No safe road is available to dispatch Dr. Graves.', 'error')
+        TriggerServerEvent('rs-npcems:server:cancelDispatch', payload.token, 'no_vehicle_spawn_node')
+        RSNPCEMSBridge.Notify('No safe road is available to dispatch Dr. Graves.', 'error')
         cleanup()
         return
     end
     spawnResult = nil
-    TriggerServerEvent('rs-aidoc:server:spawnResponder', payload.token,
+    TriggerServerEvent('rs-npcems:server:spawnResponder', payload.token,
         { x = spawn.x, y = spawn.y, z = spawn.z, heading = heading })
     local deadline = GetGameTimer() + 10000
     while pendingToken == payload.token and generation == requestGeneration and not spawnResult
         and GetGameTimer() < deadline do Wait(50) end
     if pendingToken ~= payload.token or generation ~= requestGeneration then return end
     if not spawnResult then
-        TriggerServerEvent('rs-aidoc:server:cancelDispatch', payload.token, 'spawn_timeout')
+        TriggerServerEvent('rs-npcems:server:cancelDispatch', payload.token, 'spawn_timeout')
         cleanup()
         return
     end
@@ -770,7 +770,7 @@ local function spawnResponder(payload)
     until (DoesEntityExist(vehicle) and DoesEntityExist(doc)) or GetGameTimer() >= deadline
     if not DoesEntityExist(vehicle) or not DoesEntityExist(doc)
         or not RSBridge.RequestEntityControl(vehicle, 1500) or not RSBridge.RequestEntityControl(doc, 1500) then
-        TriggerServerEvent('rs-aidoc:server:cancelDispatch', payload.token, 'control_unavailable')
+        TriggerServerEvent('rs-npcems:server:cancelDispatch', payload.token, 'control_unavailable')
         cleanup()
         return
     end
@@ -779,7 +779,7 @@ local function spawnResponder(payload)
 
     SetEntityAsMissionEntity(vehicle, true, true)
     SetVehicleOnGroundProperly(vehicle)
-    SetVehicleNumberPlateText(vehicle, tostring(Config.Dispatch.Plate or 'AIDOC'):sub(1, 8))
+    SetVehicleNumberPlateText(vehicle, tostring(Config.Dispatch.Plate or 'NPCEMS'):sub(1, 8))
     SetVehicleEngineOn(vehicle, true, true, false)
     makeBattered(vehicle)
     if Config.Dispatch.UseSiren then SetVehicleSiren(vehicle, true) end
@@ -799,7 +799,7 @@ local function spawnResponder(payload)
     end
     if not DoesEntityExist(doc) then
         RSBridge.DeleteEntitySafe(vehicle)
-        TriggerServerEvent('rs-aidoc:server:cancelDispatch', payload.token, 'ped_spawn_failed')
+        TriggerServerEvent('rs-npcems:server:cancelDispatch', payload.token, 'ped_spawn_failed')
         requesting = false
         return
     end
@@ -828,21 +828,21 @@ local function spawnResponder(payload)
     SetModelAsNoLongerNeeded(vehHash)
     SetModelAsNoLongerNeeded(pedHash)
 
-    -- Lock one explicit AI Doc persona before the first line. Every audio stage
+    -- Lock one explicit Dr. Graves voice persona before the first line. Every audio stage
     -- in this rescue remains on this exact persona branch.
-    local persona = RSAIDocAudio.BeginSession()
-    RSAIDocAudio.SetSpeaker(doc)
+    local persona = RSNPCEMSAudio.BeginSession()
+    RSNPCEMSAudio.SetSpeaker(doc)
     if Config.Debug then
-        print(('[rs-aidoc] locked audio persona %s for token %s')
+        print(('[rs-npcems] locked audio persona %s for token %s')
             :format(tostring(persona), tostring(payload.token)))
     end
-    RSAIDocAudio.Play('dispatch')
-    RSAIDocBridge.Notify(('Dr. Graves is en route. Treatment estimate: $%d.'):format(payload.price), 'inform', 6000)
+    RSNPCEMSAudio.Play('dispatch')
+    RSNPCEMSBridge.Notify(('Dr. Graves is en route. Treatment estimate: $%d.'):format(payload.price), 'inform', 6000)
 
     local goal, roadDistance = patientRoadGoal(loc)
     active.driveGoal = goal
     active.driveGoalPatient = loc
-    if Config.Debug then print(('[rs-aidoc] route initialized roadOffset=%.1fm'):format(roadDistance)) end
+    if Config.Debug then print(('[rs-npcems] route initialized roadOffset=%.1fm'):format(roadDistance)) end
     if goal then
         TaskVehicleDriveToCoordLongrange(doc, vehicle, goal.x, goal.y, goal.z,
             Config.Dispatch.DriveSpeed, Config.Dispatch.DrivingStyle, 6.5)
@@ -853,7 +853,7 @@ local function spawnResponder(payload)
     CreateThread(function()
         while rescueActive(payload.token) and DoesEntityExist(doc) do
             if not DoesEntityExist(vehicle) then
-                TriggerServerEvent('rs-aidoc:server:cancelDispatch', payload.token, 'vehicle_lost')
+                TriggerServerEvent('rs-npcems:server:cancelDispatch', payload.token, 'vehicle_lost')
                 cleanup()
                 return
             end
@@ -869,7 +869,7 @@ local function spawnResponder(payload)
 
             -- Arrive either beside the patient OR on the nearest accessible
             -- road and finish on foot. Waiting for the ambulance to drive off
-            -- road into a building made its AI keep circling the block.
+            -- road into a building made its driver logic keep circling the block.
             if dist <= arrival or (goal and goalDistance <= 12.0 and roadOffset <= maxRoadOffset) then
                 active.stage = 'ambulance_arrived'
                 if Config.Dispatch.UseSiren then SetVehicleSiren(vehicle, false) end
@@ -885,7 +885,7 @@ local function spawnResponder(payload)
                 if not rescueActive(payload.token) then return end
                 if IsPedInVehicle(doc, vehicle, false) then
                     if not relocateDoctorToPatient('exit_blocked') then
-                        TriggerServerEvent('rs-aidoc:server:cancelDispatch', payload.token, 'unable_to_exit_vehicle')
+                        TriggerServerEvent('rs-npcems:server:cancelDispatch', payload.token, 'unable_to_exit_vehicle')
                         cleanup()
                         return
                     end
@@ -923,7 +923,7 @@ local function spawnResponder(payload)
                     active.driveTaskAt = tick
                     active.lastProgressDistance, active.lastProgressAt = nil, tick
                     active.stuckRetries = 0
-                    if Config.Debug then print('[rs-aidoc] ambulance waypoint updated for moving patient') end
+                    if Config.Debug then print('[rs-npcems] ambulance waypoint updated for moving patient') end
                 elseif newGoal then
                     -- Do not repeatedly query the road graph when the player
                     -- moved within the same road node's catchment area.
@@ -950,7 +950,7 @@ local function spawnResponder(payload)
                 active.lastProgressAt = tick
                 active.lastMotionAt = tick
                 if Config.Debug then
-                    print(('[rs-aidoc] route stall retry=%d distance=%.1fm speed=%.2f goal=%.1fm')
+                    print(('[rs-npcems] route stall retry=%d distance=%.1fm speed=%.2f goal=%.1fm')
                         :format(active.stuckRetries, dist, GetEntitySpeed(vehicle), progressDistance))
                 end
                 if active.stuckRetries <= (tonumber(Config.Dispatch.StuckRetries) or 2) and goal then
@@ -978,8 +978,8 @@ local function spawnResponder(payload)
                     active.stage = 'doctor_on_foot'
                     doctorOnFoot()
                 elseif rescueActive(payload.token) then
-                    TriggerServerEvent('rs-aidoc:server:cancelDispatch', active.token, 'drive_timeout')
-                    RSAIDocBridge.Notify('Dr. Graves could not reach the scene.', 'error')
+                    TriggerServerEvent('rs-npcems:server:cancelDispatch', active.token, 'drive_timeout')
+                    RSNPCEMSBridge.Notify('Dr. Graves could not reach the scene.', 'error')
                     cleanup()
                 end
                 return
@@ -1043,7 +1043,7 @@ departAfterTreatment = function(token)
     end
     active.stage = 'standing_up'
     -- Finish the departure line before driving away or cleaning up the actor.
-    RSAIDocAudio.WaitForFinish()
+    RSNPCEMSAudio.WaitForFinish()
     if not active or active.token ~= token then return end
     local doc = active.ped
     local vehicle = active.vehicle
@@ -1142,25 +1142,25 @@ departAfterTreatment = function(token)
     if active and active.token == token then cleanup() end
 end
 
-local function requestAIDoc()
+local function requestNPCEMS()
     if requesting or active then
-        return RSAIDocBridge.Notify('Dr. Graves is already handling your case.', 'error')
+        return RSNPCEMSBridge.Notify('Dr. Graves is already handling your case.', 'error')
     end
     if Config.RequireDead and not localDead() then
-        return RSAIDocBridge.Notify('You need to be down before calling Dr. Graves.', 'error')
+        return RSNPCEMSBridge.Notify('You need to be down before calling Dr. Graves.', 'error')
     end
     requesting = true
     requestGeneration = requestGeneration + 1
     local generation = requestGeneration
-    TriggerServerEvent('rs-aidoc:server:requestDispatch', generation)
+    TriggerServerEvent('rs-npcems:server:requestDispatch', generation)
     SetTimeout(15000, function()
         if requesting and not active and not pendingToken and requestGeneration == generation then requesting = false end
     end)
 end
 
-RegisterCommand(Config.Command, requestAIDoc, false)
-RegisterCommand('aidocdiag', function()
-    if not active then print('[rs-aidoc] no active medical call'); return end
+RegisterCommand(Config.Command, requestNPCEMS, false)
+RegisterCommand('npcemsdiag', function()
+    if not active then print('[rs-npcems] no active medical call'); return end
     local a = active
     local player = PlayerPedId()
     local docOK = a.ped and DoesEntityExist(a.ped)
@@ -1168,45 +1168,45 @@ RegisterCommand('aidocdiag', function()
     local dist = docOK and #(GetEntityCoords(a.ped) - GetEntityCoords(player)) or -1
     local vehDist = carOK and #(GetEntityCoords(a.vehicle) - GetEntityCoords(player)) or -1
     local playing = docOK and a.animDict and IsEntityPlayingAnim(a.ped, a.animDict, a.animClip, 3) or false
-    print(('[rs-aidoc] stage=%s doctor=%.1fm car=%.1fm retry=%s animation=%s/%s playing=%s gate=%s')
+    print(('[rs-npcems] stage=%s doctor=%.1fm car=%.1fm retry=%s animation=%s/%s playing=%s gate=%s')
         :format(tostring(a.stage), dist, vehDist, tostring(a.stuckRetries or 0),
             tostring(a.animDict), tostring(a.animClip), tostring(playing), tostring(a.treatmentGate)))
     if type(a.treatmentGateInfo) == 'table' then
         local info = a.treatmentGateInfo
-        print(('[rs-aidoc] SERVER proximity doctor=%s car=%s clientReported=%s patientSyncGap=%s owner=%s')
+        print(('[rs-npcems] SERVER proximity doctor=%s car=%s clientReported=%s patientSyncGap=%s owner=%s')
             :format(tostring(info.doctor), tostring(info.ambulance), tostring(info.reported),
                 tostring(info.patientSync), tostring(info.owner)))
     end
-    local face = RSAIDocAudio.Diagnostics()
-    print(('[rs-aidoc] chestBone=%s chestGap=%s handsGap=%s handsVertical=%s animFrame=%s transition=%s animRetries=%s sceneFailure=%s faceRequested=%s jawBone=%s model=%s')
+    local face = RSNPCEMSAudio.Diagnostics()
+    print(('[rs-npcems] chestBone=%s chestGap=%s handsGap=%s handsVertical=%s animFrame=%s transition=%s animRetries=%s sceneFailure=%s faceRequested=%s jawBone=%s model=%s')
         :format(tostring(Config.Treatment.ChestBone or 24818), tostring(a.chestDistance), tostring(a.handChestDistance),
             tostring(a.handVerticalGap), tostring(a.animLastTime), tostring(a.animTransition), tostring(a.animRetries or 0), tostring(a.sceneFailure),
             tostring(face.requested), tostring(face.jawBone), tostring(face.model)))
 end, false)
 
-RegisterNetEvent('rs-aidoc:client:dispatchApproved', function(payload)
+RegisterNetEvent('rs-npcems:client:dispatchApproved', function(payload)
     if source ~= 65535 then return end
     if type(payload) ~= 'table' or type(payload.token) ~= 'string' then return end
     if pendingToken == payload.token then return end
     if not requesting or active or payload.requestId ~= requestGeneration then
-        TriggerServerEvent('rs-aidoc:server:cancelDispatch', payload.token, 'stale_approval')
+        TriggerServerEvent('rs-npcems:server:cancelDispatch', payload.token, 'stale_approval')
         return
     end
     spawnResponder(payload)
 end)
 
-RegisterNetEvent('rs-aidoc:client:responderSpawned', function(token, data)
+RegisterNetEvent('rs-npcems:client:responderSpawned', function(token, data)
     if source == 65535 and token == pendingToken and type(data) == 'table'
         and type(data.vehicleNet) == 'number' and type(data.doctorNet) == 'number' then spawnResult = data end
 end)
-RegisterNetEvent('rs-aidoc:client:relocationResult', function(token, ok, reason, keepsVehicle)
+RegisterNetEvent('rs-npcems:client:relocationResult', function(token, ok, reason, keepsVehicle)
     if source == 65535 and rescueActive(token) and active.relocating then
         relocationVehicleKept = keepsVehicle == true
         relocationResult = ok == true
     end
 end)
 
-RegisterNetEvent('rs-aidoc:client:dispatchDenied', function(reason, token, requestId)
+RegisterNetEvent('rs-npcems:client:dispatchDenied', function(reason, token, requestId)
     if source ~= 65535 then return end
     if token and token ~= pendingToken and (not active or active.token ~= token) then return end
     if requestId and requestId ~= requestGeneration then return end
@@ -1215,19 +1215,19 @@ RegisterNetEvent('rs-aidoc:client:dispatchDenied', function(reason, token, reque
     -- as he reached the patient. Keep cleanup for spawn/ownership failure, but
     -- let a responder who exists return to the ambulance and leave naturally.
     if Config.Debug then
-        print(('[rs-aidoc] dispatch denied/cancelled by server reason=%s active=%s token=%s')
+        print(('[rs-npcems] dispatch denied/cancelled by server reason=%s active=%s token=%s')
             :format(tostring(reason), tostring(active ~= nil), tostring(active and active.token)))
     end
     if active then
         if active.denied or active.completed then return end
         local token = active.token
         active.denied = true
-        RSAIDocBridge.CancelProgress()
-        RSAIDocAudio.Stop()
+        RSNPCEMSBridge.CancelProgress()
+        RSNPCEMSAudio.Stop()
         CreateThread(function()
             Wait(250)
             if active and active.token == token then
-                RSAIDocAudio.Play('departure')
+                RSNPCEMSAudio.Play('departure')
                 departAfterTreatment(token)
             end
         end)
@@ -1239,30 +1239,30 @@ end)
 
 -- Informational, bounded status from the server. Never lets a client decide
 -- whether billing or a revive is authorized.
-RegisterNetEvent('rs-aidoc:client:treatmentCheckFailed', function(token, reason, info)
+RegisterNetEvent('rs-npcems:client:treatmentCheckFailed', function(token, reason, info)
     if source ~= 65535 or not rescueActive(token) or not active.treatmentRequested then return end
     if type(reason) ~= 'string' or #reason > 80 then return end
     active.treatmentGate = reason
     if type(info) == 'table' then active.treatmentGateInfo = info end
     if Config.Debug and active.loggedGate ~= reason then
         active.loggedGate = reason
-        print(('[rs-aidoc] awaiting treatment authorization | reason=%s'):format(reason))
+        print(('[rs-npcems] awaiting treatment authorization | reason=%s'):format(reason))
     end
 end)
 
-RegisterNetEvent('rs-aidoc:client:treatmentAuthorized', function(token, trauma, mode)
+RegisterNetEvent('rs-npcems:client:treatmentAuthorized', function(token, trauma, mode)
     if source ~= 65535 then return end
     if not active or active.token ~= token or active.procedureStarted or active.denied then return end
     active.procedureStarted = true
     active.treatmentAuthorizedAt = GetGameTimer()
     active.mode = mode == 'heal' and 'heal' or 'revive'
     active.treatmentGate = nil
-    if Config.Debug then print('[rs-aidoc] treatment authorized by server; examination/CPR starting') end
+    if Config.Debug then print('[rs-npcems] treatment authorized by server; examination/CPR starting') end
     local treatmentMode = active.mode
     CreateThread(function() startProcedure(token, trauma, treatmentMode) end)
 end)
 
-RegisterNetEvent('rs-aidoc:client:treatmentComplete', function(token, price, provider, mode)
+RegisterNetEvent('rs-npcems:client:treatmentComplete', function(token, price, provider, mode)
     if source ~= 65535 then return end
     if not active or active.token ~= token or active.completed or active.denied then return end
     active.completed = true
@@ -1277,23 +1277,23 @@ RegisterNetEvent('rs-aidoc:client:treatmentComplete', function(token, price, pro
                 ClearPedTasks(doc)
                 TaskStandStill(doc, 600)
             else
-                print('[rs-aidoc] recovery confirmed but doctor control is pending for departure')
+                print('[rs-npcems] recovery confirmed but doctor control is pending for departure')
             end
         end
         if active ~= context then return end
-        RSAIDocAudio.Play(mode == 'heal' and 'generic' or 'revive')
-        RSAIDocBridge.Notify(('%s complete. Dr. Graves charged $%d.'):format(mode == 'heal' and 'Healing' or 'Revival', price), 'success', 6500)
-        if Config.Debug then print(('[rs-aidoc] medical provider=%s trauma=%s'):format(tostring(provider), tostring(context.trauma))) end
-        RSAIDocAudio.WaitForFinish()
+        RSNPCEMSAudio.Play(mode == 'heal' and 'generic' or 'revive')
+        RSNPCEMSBridge.Notify(('%s complete. Dr. Graves charged $%d.'):format(mode == 'heal' and 'Healing' or 'Revival', price), 'success', 6500)
+        if Config.Debug then print(('[rs-npcems] medical provider=%s trauma=%s'):format(tostring(provider), tostring(context.trauma))) end
+        RSNPCEMSAudio.WaitForFinish()
         if active ~= context then return end
         Wait(800)
         if active ~= context then return end
-        RSAIDocAudio.Play('departure')
+        RSNPCEMSAudio.Play('departure')
         departAfterTreatment(token)
     end)
 end)
 
-RSAIDocMedical.CanHeal = function(token)
+RSNPCEMSMedical.CanHeal = function(token)
     return active and active.token == token and active.procedureStarted
         and not active.denied and not active.completed
 end
@@ -1307,7 +1307,7 @@ local hintDown = false
 local hintAvailable = nil
 local hintEmsOnline = 0
 
-RegisterNetEvent('rs-aidoc:client:availability', function(available, emsOnline)
+RegisterNetEvent('rs-npcems:client:availability', function(available, emsOnline)
     if source ~= 65535 then return end
     hintAvailable = available == true
     hintEmsOnline = tonumber(emsOnline) or 0
@@ -1325,9 +1325,9 @@ local function refreshTimers()
     local now = GetGameTimer()
     if now - timerCache.at < 250 then return end
     timerCache.at = now
-    timerCache.death = RSAIDocBridge.GetDeathTime()
-    timerCache.laststand = RSAIDocBridge.GetLaststandTime()
-    timerCache.hold = RSAIDocBridge.GetRespawnHoldTime()
+    timerCache.death = RSNPCEMSBridge.GetDeathTime()
+    timerCache.laststand = RSNPCEMSBridge.GetLaststandTime()
+    timerCache.hold = RSNPCEMSBridge.GetRespawnHoldTime()
 end
 
 local function hintLines()
@@ -1397,7 +1397,7 @@ CreateThread(function()
             if down and not hintDown then
                 -- Just went down: ask once immediately so the first frame is right.
                 hintAvailable = nil
-                TriggerServerEvent('rs-aidoc:server:queryAvailability')
+                TriggerServerEvent('rs-npcems:server:queryAvailability')
             end
             hintDown = down
         end
@@ -1412,7 +1412,7 @@ CreateThread(function()
             local refresh = (tonumber(Config.DeathHint.RefreshSeconds) or 10) * 1000
             if now - lastQuery > refresh then
                 lastQuery = now
-                TriggerServerEvent('rs-aidoc:server:queryAvailability')
+                TriggerServerEvent('rs-npcems:server:queryAvailability')
             end
             drawDeathHint()
             Wait(0)
@@ -1429,7 +1429,7 @@ end)
 
 local function playerUnloaded()
     local token = active and active.token or pendingToken
-    if token then TriggerServerEvent('rs-aidoc:server:cancelDispatch', token, 'player_unloaded') end
+    if token then TriggerServerEvent('rs-npcems:server:cancelDispatch', token, 'player_unloaded') end
     cleanup()
 end
 AddEventHandler('QBCore:Client:OnPlayerUnload', playerUnloaded)

@@ -8,7 +8,7 @@ const subtitle = document.getElementById('subtitle');
 // GetParentResourceName would overwrite the native FiveM injects and then call
 // itself forever.
 const RES = (typeof GetParentResourceName === 'function')
-  ? GetParentResourceName() : 'rs-aidoc';
+  ? GetParentResourceName() : 'rs-npcems';
 
 function post(name, body) {
   fetch(`https://${RES}/${name}`, {

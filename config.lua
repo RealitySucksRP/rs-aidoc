@@ -23,14 +23,14 @@ Config.MinMissingHealth = 5 -- living ped: points below their maximum HP
 Config.EMS = {
     Jobs = { ambulance = true, ems = true },
     OnDutyOnly = true,
-    -- AI Doc is allowed when the number of available real medics is <= this value.
-    MaxOnlineForAIDoc = 0,
+    -- NPC EMS is allowed when the number of available real medics is <= this value.
+    MaxOnlineForNPCEMS = 0,
 }
 
 Config.Dispatch = {
     PedModel = 'u_m_y_zombie_01',
     VehicleModel = 'ambulance',
-    Plate = 'AIDOC',
+    Plate = 'NPCEMS',
     SpawnRadiusMin = 48.0,
     SpawnRadiusMax = 85.0,
     DriveSpeed = 21.0,
@@ -110,8 +110,7 @@ Config.Treatment = {
     CPRDialogueMaxMs = 8500,
     -- Requested chest aim reference: SKEL_Spine1 (visual, not a distance gate).
     ChestBone = 24816,
-    -- Classic clips below come from rs-aidoc-oldone.zip, the known in-game
-    -- working sequence. Set these to the Alternate clips to try the newer pose
+    -- Classic clips below use the known in-game working sequence. Set these to the Alternate clips to try the newer pose
     -- first; the original clips can then be used as fallback instead.
     KneelAnimDict = 'amb@medic@standing@tendtodead@base',
     KneelAnim = 'base',
@@ -158,12 +157,12 @@ Config.Audio = {
     MaxClipMs = 15000,
 
     -- Persona identity is locked for one complete /medic call.
-    -- 'random' = choose one of the 8 AI Doc personas per rescue.
+    -- 'random' = choose one of the 8 Dr. Graves voice personas per rescue.
     -- 1..8     = always use that persona.
     --
     -- Every persona has dialogue in every category. Audio selection NEVER falls
     -- back to another persona, so dispatch -> arrival -> diagnosis -> CPR ->
-    -- revive -> goodbye always uses the same ElevenLabs voice identity.
+    -- revive -> goodbye always uses the same prerecorded persona voice.
     Persona = 'random',
 }
 

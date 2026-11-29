@@ -1,4 +1,4 @@
-RSAIDocResponders = {}
+RSNPCEMSResponders = {}
 local responders = {}
 
 local function finite(value)
@@ -17,7 +17,7 @@ local function validEntity(entity, net, model, bucket)
         and GetEntityRoutingBucket(entity) == bucket
 end
 
-function RSAIDocResponders.Create(src, session, position)
+function RSNPCEMSResponders.Create(src, session, position)
     if type(position) ~= 'table' or not finite(position.x) or not finite(position.y)
         or not finite(position.z) or not finite(position.heading) then return false end
     local patient = GetPlayerPed(src)
@@ -34,7 +34,7 @@ function RSAIDocResponders.Create(src, session, position)
     SetEntityOrphanMode(vehicle, 2)
     -- Apply plate from the server as well as the owning client; OneSync can
     -- move the vehicle's owner after it spawns.
-    pcall(function() SetVehicleNumberPlateText(vehicle, tostring(Config.Dispatch.Plate or 'AIDOC'):sub(1, 8)) end)
+    pcall(function() SetVehicleNumberPlateText(vehicle, tostring(Config.Dispatch.Plate or 'NPCEMS'):sub(1, 8)) end)
     local doctor = CreatePed(4, GetHashKey(Config.Dispatch.PedModel), position.x + 1.0,
         position.y, position.z + 0.5, position.heading, true, true)
     if doctor == 0 or not DoesEntityExist(doctor) then DeleteEntity(vehicle); return false end
@@ -59,7 +59,7 @@ local function reportedPosition(value)
     return value
 end
 
-function RSAIDocResponders.Check(src, session, nearPatient, observation)
+function RSNPCEMSResponders.Check(src, session, nearPatient, observation)
     if GetPlayerRoutingBucket(src) ~= session.bucket then return false, 'bucket_mismatch' end
     if not validEntity(session.doctor, session.doctorNet, Config.Dispatch.PedModel, session.bucket) then
         return false, 'doctor_missing_or_changed'
@@ -113,8 +113,8 @@ function RSAIDocResponders.Check(src, session, nearPatient, observation)
     return false, 'doctor_too_far', doctorDistance, owner, info
 end
 
-function RSAIDocResponders.Relocate(src, session, reason, position)
-    if Config.Dispatch.RelocateIfUnreachable == false or not RSAIDocResponders.Check(src, session, false)
+function RSNPCEMSResponders.Relocate(src, session, reason, position)
+    if Config.Dispatch.RelocateIfUnreachable == false or not RSNPCEMSResponders.Check(src, session, false)
         or session.relocations >= 2 or type(position) ~= 'table'
         or not finite(position.x) or not finite(position.y) or not finite(position.z) then return false end
     local elapsed = GetGameTimer() - session.spawnedAt
@@ -158,7 +158,7 @@ function RSAIDocResponders.Relocate(src, session, reason, position)
     return true, keepVehicle
 end
 
-function RSAIDocResponders.Delete(session)
+function RSNPCEMSResponders.Delete(session)
     if session.doctor and DoesEntityExist(session.doctor)
         and NetworkGetNetworkIdFromEntity(session.doctor) == session.doctorNet then DeleteEntity(session.doctor) end
     if session.vehicle and DoesEntityExist(session.vehicle)
@@ -166,7 +166,7 @@ function RSAIDocResponders.Delete(session)
     responders[session.token] = nil
 end
 
-function RSAIDocResponders.Depart(session)
+function RSNPCEMSResponders.Depart(session)
     local entry = responders[session.token]
     if entry then
         local drive = tonumber(Config.Dispatch.DepartureTimeoutSeconds) or 45
@@ -178,14 +178,14 @@ function RSAIDocResponders.Depart(session)
     end
 end
 
-RegisterNetEvent('rs-aidoc:server:responderDeparted', function(token)
+RegisterNetEvent('rs-npcems:server:responderDeparted', function(token)
     local entry = responders[token]
-    if entry and entry.source == source and entry.expires then RSAIDocResponders.Delete(entry.session) end
+    if entry and entry.source == source and entry.expires then RSNPCEMSResponders.Delete(entry.session) end
 end)
 
-function RSAIDocResponders.CleanupSource(src)
+function RSNPCEMSResponders.CleanupSource(src)
     for _, entry in pairs(responders) do
-        if entry.source == src then RSAIDocResponders.Delete(entry.session) end
+        if entry.source == src then RSNPCEMSResponders.Delete(entry.session) end
     end
 end
 
@@ -193,12 +193,12 @@ CreateThread(function()
     while true do
         Wait(5000)
         for _, entry in pairs(responders) do
-            if entry.expires and GetGameTimer() >= entry.expires then RSAIDocResponders.Delete(entry.session) end
+            if entry.expires and GetGameTimer() >= entry.expires then RSNPCEMSResponders.Delete(entry.session) end
         end
     end
 end)
 
 AddEventHandler('onResourceStop', function(resource)
     if resource ~= GetCurrentResourceName() then return end
-    for _, entry in pairs(responders) do RSAIDocResponders.Delete(entry.session) end
+    for _, entry in pairs(responders) do RSNPCEMSResponders.Delete(entry.session) end
 end)

@@ -1,240 +1,159 @@
-# rs-aidoc — Dr. Graves
+# RS NPC EMS — Dr. Graves
 
-Zombie-apocalypse autonomous trauma responder for FiveM.
+RS NPC EMS is a standalone FiveM emergency medical responder built around Dr. Graves, an infected NPC medic who can answer `/medic` calls when configured EMS staffing conditions allow it.
 
-## ⚠ Framework note
+The resource uses deterministic Lua logic and standard GTA/FiveM NPC tasking. Dr. Graves drives an ambulance to the patient, approaches the scene, evaluates the configured injury state, performs treatment animations, heals or revives through the active medical provider, charges the configured treatment fee, and leaves the scene after the rescue.
 
-**Developed and tested on Qbox (`qbx_core`) + ox_inventory, GTA V Enhanced.**
+## Main features
 
-`Config.Framework = 'auto'` -- the resource detects `qbx_core`, `qb-core` or
-`es_extended` at runtime rather than being compiled against one. QBCore and ESX
-are supported-but-unverified: the code paths exist, nobody has run a full call
-on them.
-
-Watch for the usual trap when moving this to a QBCore server: `qbx_core`
-declares `provide 'qb-core'`, so `exports['qb-core']` resolves on Qbox and a
-framework mismatch starts cleanly and breaks subtly later. **A resource starting
-without errors is not evidence it is framework-correct.**
-
-The included adapters handle framework, payment, notification, progress, death-state and medical-provider integration without requiring an additional external adapter.
-
-See `COMPATIBILITY_AND_LIVE_TESTS.md` supplied in this resource.
-
-
-Dr. Graves is an infected former doctor who responds to injured, laststand or dead survivors, drives an ambulance to the scene, diagnoses the likely trauma, performs an animated kneeling exam and CPR-style treatment for both conscious injuries and downed patients, then heals or revives through the medical provider, charges the configured treatment fee, and delivers randomized dark-humor voice dialogue during the rescue.
+- Autonomous NPC ambulance response
+- Injured, laststand and dead-player support
+- Scripted examination, CPR-style treatment, healing and revive flow
+- 124 bundled prerecorded dialogue clips
+- 8 distinct voice personas
+- One persona remains consistent for the full rescue session
+- Dialogue timing follows real local audio playback
+- Optional subtitles and facial talking animation
+- Configurable EMS availability threshold
+- Server-authoritative treatment eligibility and billing
+- Cash/bank payment priority
+- Payment settlement journal and administrative recovery commands
+- Stuck-route recovery and patient-side relocation safeguards
+- Return-to-ambulance and cinematic departure flow
+- Qbox, QBCore and ESX compatibility paths
+- Standalone/native fallbacks where practical
+- No required external bridge resource
 
 ## Player command
 
-`/medic`
+```text
+/medic
+```
 
-`/aidocdiag` prints the current scene stage, doctor/ambulance distances, driving recovery count, and running animation state in F8. It is read-only and does not affect billing or treatment.
+Healthy players are rejected by default. The resource can be configured for down-only use, or to accept wounded conscious players as well.
 
-## Framework bridge
+## Diagnostics
 
-`rs-aidoc` keeps gameplay framework-neutral. Framework detection, player/job data, dead/down state, notifications, progress, cash/bank payment, and revive dispatch are owned by its files under `bridge/`.
+Client F8:
 
-Supported standard stacks:
+```text
+npcemsdiag
+```
 
-- **Qbox:** `qbx_core` + `qbx_medical`
-- **QBCore:** `qb-core` + `qb-ambulancejob`
-- **ESX Legacy:** `es_extended` + `esx_ambulancejob`
+This prints the current rescue stage, responder/ambulance distances, routing recovery state and animation diagnostics. It is read-only and does not affect billing or treatment.
 
-A living patient can request `/medic` when health is down by at least 5 points or when Qbox reports bleeding/limb injuries. Healthy characters are rejected. `Config.RequireDead = true` restores down-only behavior, and `Config.RequireInjury = false` permits all living players. Patient eligibility is checked again before billing and on completion. Patients who remain conscious are healed without being resurrected, while laststand/dead patients follow their medical-provider revive path.
+Server console payment review commands:
 
-Current provider behavior:
+```text
+npcemssettlements
+npcemssettle <review-id> refund
+npcemssettle <review-id> complete
+```
 
-- Qbox revive uses the server-side `qbx_medical:Revive` export; conscious medical care uses the separate `qbx_medical:Heal` export (including its injury/bleeding state).
-- QBCore revive uses the current `hospital:client:Revive` provider event.
-- ESX Legacy revive uses `esx_ambulancejob:revive`.
-- Conscious QBCore/ESX/standalone treatment restores native player health without triggering revive events. Custom bleeding/injury modules still require dedicated healing adapters.
+Review the original character's medical and payment history before settling an ambiguous transaction.
 
-If no medical resource is installed, the local adapter falls back to a native revive. Dr. Graves still works, but death state owned by a medical resource (injuries, respawn timers, bleed-out) is not cleared because there is nothing holding it. Install the medical resource that matches your framework for the intended behavior.
+## Framework compatibility
 
-The server waits up to 8 seconds for a session-bound client recovery observation and independently cleared server medical state. Qbox observation additionally waits for the provider's revive event, full ped health and released inventory lock. A dispatched but unconfirmed revive is recorded for administrator review, not automatically refunded: a delayed revive may still succeed. A definite provider rejection before dispatch requests a refund. Custom ESX ambulance scripts that do not expose the standard `isDead` state bag need a dedicated adapter.
+`Config.Framework = 'auto'` detects the active framework at runtime.
 
-## Conflicts
+Supported integration paths:
 
-`/medic` must be registered by this resource only. Stop or remove any other AI-medic resource that binds the same command — `hh_aidoc` is the common one, since `rs-aidoc` supersedes it.
+- Qbox: `qbx_core` with `qbx_medical`
+- QBCore: `qb-core` with `qb-ambulancejob`
+- ESX Legacy: `es_extended` with `esx_ambulancejob`
+- Standalone/native fallback where no supported medical provider is available
 
-## Payment
-
-Treatment is server-authoritative. The default price is `$500`; the internal adapter checks configured accounts in priority order and removes the money only when treatment begins. On Qbox with `qb_protect_cash_while_dead=1`, carried cash is intentionally skipped and bank is selected because Qbox rejects dead-player cash removal. Payments are bound to the original character, not a reusable player source. Qbox mutations use the original citizen ID. A resource KVP journal records payment intent, confirmation, refunds and ambiguous outcomes. Confirmed pre-revive failures refund the original character when online, or defer until that character returns. Uncertain debit, credit or revive outcomes require administrator review and block another paid call for that character.
+Framework, payment, notification, progress, death-state and medical-provider handling are included under `bridge/`. No external `rs_bridge` dependency is required.
 
 ## EMS availability
 
-By default Dr. Graves is available only when no configured real EMS job is on duty. Job names and the threshold are configurable in `config.lua`.
+By default, Dr. Graves responds only when the number of configured on-duty EMS players is at or below the threshold in `Config.EMS.MaxOnlineForNPCEMS`.
 
-## Audio
+Configure job names and availability rules in `config.lua`.
 
-The persona build uses **8 explicit AI Doc voice branches**. Facial animation (`PlayFacialAnim` with GTA `mp_facial : mic_chatter`) follows the start/end callbacks of actual NUI audio playback and can be turned off with `Config.Audio.LipMovement = false`. The talking expression is approximate, not phoneme-perfect, and visibility depends on the selected GTA ped model supporting the facial animation dictionary. One persona is chosen when `/medic` begins and remains locked through dispatch, arrival, trauma observation, CPR, revive, and departure.
+## Medical flow
 
-The resource contains **124 dialogue slots** across 13 categories. Each persona has at least one line in every category, so the runtime never needs to switch to another speaker. If a future content edit accidentally removes a category from one persona, the audio system falls back only to that same persona's generic medical line.
+A normal rescue follows this sequence:
 
-The production OGG pack is generated from the eight configured ElevenLabs voice IDs by the companion one-click builder. The builder uses one fixed model/settings profile and one fixed seed per persona so each branch is generated consistently.
+1. Player requests `/medic`.
+2. Server validates patient condition, EMS availability, cooldown and funds.
+3. Server creates Dr. Graves and the ambulance for the rescue session.
+4. The responder drives toward a reachable road position near the patient.
+5. Dr. Graves approaches the patient on foot.
+6. The server revalidates the responder and patient before billing.
+7. Dr. Graves performs the examination and treatment sequence.
+8. The configured medical provider heals or revives the player.
+9. The server confirms the medical result.
+10. Dr. Graves returns to the ambulance and leaves the scene.
 
-## Start order
+The resource includes bounded recovery logic for stalled routes, inaccessible patient locations, interrupted animations and cleanup failures.
 
-Enable OneSync and start the framework and its medical resource first, then Dr. Graves. Start `progressbar` first when installed; the internal adapter has a native progress display fallback. After applying a manifest update, run `refresh` before `restart rs-aidoc`.
+## Voice personas
 
-```cfg
-# ensure your framework/core and medical resource before this
-ensure rs-aidoc
-```
+The package includes 124 local OGG dialogue clips organized across 8 prerecorded voice personas and multiple rescue categories.
+
+One persona is selected when the rescue begins and remains locked for dispatch, arrival, diagnosis, treatment, recovery and departure so the speaker stays consistent throughout the encounter.
+
+Audio is played locally through the bundled NUI. No external voice service or runtime speech service is required.
+
+`Config.Audio` controls:
+
+- Persona selection
+- Volume
+- Subtitles
+- Lip/facial movement
+- Dialogue timing safeguards
+
+## Payment safety
+
+Treatment billing is server-authoritative. The configured account priority is checked only when treatment is ready to begin.
+
+A resource KVP settlement journal records payment intent, confirmed charges, refunds and ambiguous outcomes. Pending cases can be reviewed with the server-console settlement commands above.
+
+## Responder safety and routing
+
+The server tracks the original responder and ambulance network identities for each rescue session. Treatment is authorized only after the expected responder, routing bucket, patient and proximity conditions pass validation.
+
+The ambulance includes configurable stuck detection and route retries. If the scene cannot be reached normally, the same responder can be relocated near the patient under the configured safeguards rather than creating a second rescue session.
+
+After successful treatment, Dr. Graves returns to the ambulance and drives away when possible. Cleanup timeouts prevent abandoned entities from remaining indefinitely.
 
 ## Configuration
 
-Main gameplay settings are in `config.lua`, including price, cooldown, EMS jobs, responder models, spawn radius, treatment timing, departure behavior, and audio settings. `Config.Dispatch.RelocateAfterSeconds` controls how long the ambulance may try to reach the patient before the same doctor is safely moved nearby; `RelocateDistance` controls that nearby offset. The `Departure*` settings control the return-to-ambulance, drive-away distance, and cleanup timeouts.
+Primary settings are in `config.lua`, including:
 
-## Session and entity safety
+- Framework selection
+- `/medic` command
+- Treatment price
+- Payment priority
+- Cooldown
+- EMS jobs and staffing threshold
+- Doctor and ambulance models
+- Ambulance plate
+- Spawn radius and driving behavior
+- Route recovery
+- Treatment animations and timing
+- Departure behavior
+- Voice persona behavior
+- Subtitles and volume
+- Debug mode
 
-The server creates and tracks the responder in the patient's routing bucket. Treatment requires the original doctor's entity/network ID, model, bucket, server-observed proximity (entity ownership may migrate under OneSync); a session token alone is insufficient. Departure has a server cleanup deadline as well as client cleanup.
+## Installation
 
-- A denial that arrives after Graves exists sends him back to the ambulance to leave naturally; he is not deleted beside the patient.
-- If the ambulance cannot reach the patient by `Config.Dispatch.RelocateAfterSeconds`, the existing doctor is extracted, moved beside the patient, and continues through the same arrival and server-authorized treatment flow. No second responder or second treatment session is created.
-- If Graves reaches the area but cannot finish the walk by `Config.Dispatch.ApproachTimeoutSeconds`, that same nearby relocation is attempted once; a second approach failure cancels and cleans up the call.
-- After a successful treatment, Graves gets up, runs back to the ambulance on the pedestrian navmesh, boards the driver seat, and drives away. Cleanup happens only at the configured safe departure distance or timeout; if the vehicle was stranded too far away and deleted during rescue, he leaves on foot instead.
-- With `Config.Dispatch.InvincibleDoctor = true`, Graves cannot take damage, suffer critical hits, be targeted, or ragdoll out of the CPR sequence.
-- The dispatch window covers driving, two approach attempts and startup overhead (215 seconds with the supplied config). Paid treatment has a separate deadline. Confirmed pre-revive cancellations are refundable; ambiguous in-flight outcomes remain in the journal for review.
-- Completion is only accepted once the procedure could plausibly have finished, so the treatment timing cannot be skipped client-side.
+1. Extract the folder as `rs-npcems`.
+2. Ensure OneSync is enabled.
+3. Start your framework and medical resource first.
+4. Start `progressbar` first when used. A native progress fallback is included.
+5. Add:
 
-## v0.1.14 — Free Cfx release preparation (10-14-2026)
-
-- Refreshed internal framework detection when a core stops or starts so cached
-  QB/ESX objects are discarded instead of pointing at an old resource instance.
-- Reconcile deferred payments when ESX loads a character, as well as through
-  the existing QBCore player-load, resource-start and dispatch entry paths.
-  Reconciliation still requires the original character identity and never pays
-  a different character on a reused source.
-- The startup console now warns when standalone is selected with a nonzero
-  price. **Standalone with the supplied `$500` fee cannot dispatch** because
-  no money provider exists; set `Config.Price = 0` for no-cost *in-game*
-  treatment on standalone. This does not change the free download price.
-- Medical animations, CPR timing, diagnoses, voice files and payment logic
-  are unchanged. A full in-game Legacy/Enhanced and framework matrix remains
-  required prior to claiming live compatibility.
-
-## v0.1.13 — dialogue-only mouth animation (10-14-2026)
-
-Dr. Graves now uses `PlayFacialAnim('mic_chatter', 'mp_facial')` when a
-prerecorded clip actually starts, refreshes that expression periodically while
-the clip plays, and returns to a neutral expression at the clip's end.
-The old lip code skipped animation entirely if network control could not be
-acquired. This cosmetic animation no longer requests or waits for ped ownership.
-`Config.Audio.MouthRefreshMs` adjusts refresh rate; `LipMovement = false`
-disables it. The talking expression remains a fallback for older builds.
-
-**Change boundary:** only `client/audio.lua`, audio configuration, manifest
-version and documentation were touched. `client/main.lua`, both medical paths,
-server authorization/payment, NUI playback and all audio files are unchanged.
-Facial motion is not word-level sync. Visibility on `u_m_y_zombie_01` requires
-an in-game close-up check; a facial native completing is not proof of visible
-jaw movement. No live server test was performed on this build.
-
-## v0.1.12 — OneSync treatment distance authorization (10-14-2026)
-
-Fixes `/aidocdiag` showing the doctor **0.5m away** while server authorization
-continually reports `doctor_too_far` and the client leaves without CPR or
-medical recovery. This was an authorization gate failure, not missing anim
-assets: kneeling and CPR never started because `treatmentAuthorized` never
-arrived. The exact reason for server/client coordinate disagreement requires
-live sync diagnostics; a stale OneSync sync-tree ped position is one plausible
-cause.
-
-- The server first validates its original doctor/ambulance net identities,
-  configured models, patient bucket and server ped distance.
-- If server ped distance is unexpectedly high, a bounded fallback requires a
-  matching doctor net ID, locally observed doctor near the patient, patient
-  position consistent with server sync, server-observed ambulance within 22-30m
-  (or valid server-authorized patient-side relocation), and a valid dispatch age.
-  Client position alone never authorizes care. An attacker who forges their
-  client observations is still a threat model; corroboration limits the window
-  but does not cryptographically prove a particular animation played.
-- Once the session is charged and CPR is approved, final validation checks the
-  original responder, character, bucket and patient proximity to the approved
-  treatment location instead of rejecting a valid 20-second medical procedure
-  when the doctor's server-reported coordinates become stale.
-- `/aidocdiag` shows both local positions and the last server-reported doctor,
-  ambulance and patient coordinate gaps while authorization is pending.
-- Preserves the v0.1.11 classic kneel/CPR clips, medical providers, payment
-  journal, dialogue, ambulance GPS and return-to-vehicle choreography.
-
-**Test coverage:** all Lua source chunks compile; 16 mocked responder proximity
-checks and 3 mocked classic-CPR flow checks pass; NUI JavaScript syntax passes.
-**Still requires live FiveM/OneSync verification** of synchronized ped positions,
-CPR playback, revival and departure.
-
-## v0.1.11 — restore proven kneel and CPR flow (10-14-2026)
-
-An earlier build added strict bone-index, nearby-navmesh, hand-geometry and
-animation-watchdog checks **before** or **during** CPR. These can abort the scene
-on ragdolled patients, custom interiors or model rigs even if Dr. Graves is next
-to the patient. The exact runtime cause still requires an F8 log from FiveM.
-
-The default `Config.Treatment` animation pair is restored directly from the
-working ZIP:
-
-- Examination: `amb@medic@standing@tendtodead@base : base`
-- CPR: `mini@cpr@char_a@cpr_str : cpr_pumpchest`
-
-The newer requested animations remain selectable in `FallbackKneelAnim*` and
-`FallbackCPRAnim*` and are attempted when the primary clip does not start:
-`rcmfanatic3 : kneel_idle_a`, `missheistfbi3b_ig8_2 : cpr_loop_paramedic`.
-To prioritize the newer clips, exchange the primary and fallback values in
-`Config.Treatment`. No other code changes are required.
-
-Dr. Graves still faces chest bone `24816`, but the calculation no longer
-blocks kneeling or CPR when navmesh or hand positions are imperfect. Ownership
-requests and playback checks are best-effort, and the scene watchdog retries
-an interrupted animation without cancelling treatment for geometry drift or a
-late animation confirmation. If both clips fail to load altogether, the scene
-still records an animation failure and stops safely.
-The one-charge server-authoritative treatment, medical-provider confirmation,
-AIDOC ambulance, routing recovery, dialogue/lip animation, and departure flow
-remain the same as the previous release.
-
-**QA:** all 13 Lua chunks compile and NUI JS passes `node --check`.
-Mocked scene tests cover treatment alignment without strict navmesh checks,
-playing with pending entity control and fallbacks if the primary clip fails.
-**No live FiveM test was performed.** Verify animation poses on the zombie model
-and the entire rescue before a production release.
-
-## v0.1.9 — kneel/CPR and faster medical dispatch (10-13-2026)
-
-- At the time, Graves was intended to face the player and visibly **kneel using `rcmfanatic3 : kneel_idle_a`**, stays in the examination pose during the recorded diagnosis, then **performs `missheistfbi3b_ig8_2 : cpr_loop_paramedic`** for the treatment timer. CPR-style visuals are used for injured/conscious patients too; healing remains a heal (never a revive), and a standing patient will not be forcibly ragdolled or put into death state.
-- Animation start is checked with `IsEntityPlayingAnim` and older CPR has a fallback. A per-call watchdog reasserts the current clip if GTA or a network ownership transition interrupts it; debug logs show animation successes/restores and bone distance.
-- The doctor stands up once medical recovery is confirmed, finishes his lines, runs toward the ambulance, enters, and drives away. If a scene was inaccessible, the server retains an ambulance within ~40m so he can still return; genuinely stranded distant ambulances are removed during an authorized fallback and departure is on foot.
-- The driving GPS now targets the **nearest reachable roadway node**, not the victim's raw off-road/interior coordinates. Dispatches originate from candidate road nodes ~48–85m away, and road waypoint updates occur if the patient moves substantially. A vehicle near the road goal stops there and the doctor finishes the approach on foot.
-- Road movement uses distance-to-waypoint progress rather than speed alone to detect stalls, attempts a short reversing task and two route recalculations, and escalates to a server-authorized rescue after the configured time. Pedestrian navmesh tasks are no longer overwritten every 750ms; an approach watchdog retries only after a few seconds of stalled progress.
-- `/aidocdiag` (client F8) prints the current stage, animation clip/is-playing state, actor distances, route retry counter, and authorization gate. Enable `Config.Debug=true` for further routing and visual-stage logs.
-- Retains living-player healing, framework-sensitive dead/laststand revival, spoken-dialogue facial movement, `AIDOC` plate, server-side billing, entity validation and settlement journal.
-
-**Limitations:** GTA has no general guarantee that its navmesh can reach a modded interior, fenced area, roof or inaccessible island. A server-authorized nearby-responder fallback is still required. Chest-bone facing aligns Graves to the torso but does not synchronise a standing conscious patient's pose; this avoids changing the patient's movement/death state. Only real in-game inspection can confirm visual fidelity and zombie facial rig support.
-
-**Historical v0.1.9 checks:** 13 Lua chunks compiled using LuaTeX `loadfile`; JavaScript passed `node --check`; 9 existing medical/security mock checks and 9 additional responder route/relocation checks were reported as passed. No FiveM client or networked-world instance was available for an in-game animation test.
-
-## v0.1.8 changes and validation boundary
-
-- Wounded conscious, laststand and dead players are eligible by default; uninjured players cannot order unnecessary treatment. A client cannot choose the treatment outcome: the server determines whether to heal or revive after the required procedure time.
-- Dr. Graves uses a non-CPR exam animation and generic medical dialogue when treating conscious players. Qbox healing uses `qbx_medical:Heal`; other frameworks get native health restoration without resurrection.
-- The ambulance plate is `AIDOC`, applied at creation and on the client.
-- Dr. Graves' facial animation follows actual recorded dialogue playback. This is approximate mouth movement dependent on the zombie model's facial rig; live visual validation is still needed.
-- Replaced the client-owner equality condition that silently rejected a network-migrated doctor; the server still validates original entity/net ID, model, bucket, and treatment proximity.
-- Added logged treatment authorization-gate reasons and safe departure rather than instant deletion when a treatment attempt times out.
-
-**Static checks:** all 13 resource Lua chunks pass LuaTeX's `loadfile` syntax check and NUI JavaScript passes `node --check`. These are source checks, **not FiveM/OneSync live gameplay tests**, and do not validate the zombie model's facial rig, real medical-provider state, QBCore/ESX-specific injury removal, real billing, or network migration. Test with one or more live clients before publishing a fully certified release. All existing OGG audio clips remain included.
-
-## Payment review commands
-
-Server console only:
-
-```text
-aidocsettlements
-aidocsettle <review-id> refund
-aidocsettle <review-id> complete
+```cfg
+ensure rs-npcems
 ```
 
-Inspect the original character's provider/account history and medical outcome first. Use `refund` only when a charge occurred, treatment did not settle, and no refund was already credited. It queues credit for the original character, never their replacement. Use `complete` when treatment or reimbursement already settled, or a charge never occurred. Back up server resource KVP data; do not erase the journal to unblock calls. See `COMPATIBILITY_AND_LIVE_TESTS.md`.
+6. Restart the resource or server after configuration changes.
 
-## v0.1.5 framework safeguards
+## Version
 
-The internal bridge verifies ESX cash/bank balance deltas after account mutations instead of accepting a silent function return as success. Legacy ESX cash methods are supported when `getAccount('money')` is not available. Ambiguous charge attempts are logged with `PAYMENT REVIEW REQUIRED` and are **not** retried on another account. Qbox client player data falls back to its update event if the export is unavailable. Real provider revives must clear server-observed death state before AI Doc completes. See `COMPATIBILITY_AND_LIVE_TESTS.md` for provider caveats and live test steps.
+Current release: `0.1.16`
+
+This release renames the resource to `rs-npcems` and standardizes NPC EMS / voice-persona terminology throughout the package while preserving the existing rescue gameplay and bundled audio.
