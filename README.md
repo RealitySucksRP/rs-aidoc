@@ -1,7 +1,7 @@
 # RS NPC EMS (Dr. Graves)
 
 <p align="center">
-  <a href="https://reality-sucks-rp-webstore.tebex.io/package/7737475"><img src="https://raw.githubusercontent.com/RealitySucksRP/rs-aidoc/main/docs/screenshots/preview-1.webp" alt="RS NPC EMS cover preview" width="900"></a>
+  <a href="https://reality-sucks-rp-webstore.tebex.io/package/7737475"><img src="docs/images/rs-release-cover.webp" alt="RS NPC EMS cover preview" width="900"></a>
 </p>
 
 <p align="center">
